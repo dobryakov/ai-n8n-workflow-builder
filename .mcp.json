@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "n8n": {
+      "type": "stdio",
+      "command": "bash",
+      "args": ["scripts/run-n8n-mcp.sh"]
+    }
+  }
+}

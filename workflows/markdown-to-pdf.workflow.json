@@ -1,0 +1,227 @@
+{
+  "name": "Markdown to PDF",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "markdown-to-pdf",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "mdpdf-webhook-01",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "a3c9e7b2-4d1f-4a0c-9e8b-7c6d5e4f3a2b"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const item = $input.first();\nconst j = item.json;\nconst body = j.body ?? j;\nconst markdown = body.markdown;\n\nconst title =\n  body.title === undefined || body.title === null ? 'Document' : String(body.title);\nlet base =\n  body.outputBasename === undefined || body.outputBasename === null\n    ? 'document'\n    : String(body.outputBasename);\nbase = base.replace(/[^a-zA-Z0-9_.-]/g, '_').slice(0, 80) || 'document';\n\n// Gotenberg base URL (Compose service name). $env is not available in Code (task-runner).\nconst baseUrl = 'http://gotenberg:3000';\n\nif (markdown == null || String(markdown).trim() === '') {\n  return [\n    {\n      json: {\n        pipeline: 'error',\n        ok: false,\n        error: 'INVALID_INPUT',\n        message:\n          'Provide JSON with non-empty string field \"markdown\". Optional: \"title\", \"outputBasename\".',\n      },\n    },\n  ];\n}\n\nconst md = String(markdown);\n\nfunction esc(s) {\n  return String(s)\n    .replace(/&/g, '&amp;')\n    .replace(/</g, '&lt;')\n    .replace(/>/g, '&gt;')\n    .replace(/\"/g, '&quot;');\n}\n\nconst css =\n  '@page { size: A4; margin: 18mm 16mm; }' +\n  'html { font-size: 10.5pt; }' +\n  'body{font-family:Georgia,ui-serif,serif;color:#141414;line-height:1.55;max-width:48rem;margin:0 auto;}' +\n  'h1,h2,h3,h4{font-family:ui-sans-serif,system-ui,Segoe UI,Roboto,Arial,sans-serif;color:#0b0b0b;font-weight:650;letter-spacing:-0.02em;}' +\n  'h1{font-size:1.75rem;margin:0 0 0.6em;padding-bottom:0.25em;border-bottom:2px solid #2563eb;}' +\n  'h2{font-size:1.25rem;margin:1.5em 0 0.5em;}' +\n  'h3{font-size:1.08rem;margin:1.25em 0 0.35em;}' +\n  'p{margin:0 0 0.75em;}' +\n  'a{color:#1d4ed8;}' +\n  'code,pre{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:0.92em;}' +\n  'pre{background:#f4f4f5;border:1px solid #e4e4e7;border-radius:6px;padding:0.75rem 1rem;overflow-x:auto;}' +\n  'blockquote{margin:0 0 1em;padding:0.35em 0 0.35em 1em;border-left:4px solid #cbd5e1;color:#3f3f46;background:#fafafa;}' +\n  'table{border-collapse:collapse;width:100%;margin:0 0 1em;}' +\n  'th,td{border:1px solid #d4d4d8;padding:0.35em 0.5em;text-align:left;}' +\n  'th{background:#f4f4f5;}' +\n  'ul,ol{margin:0 0 0.75em 1.2em;}' +\n  'hr{border:none;border-top:1px solid #e4e4e7;margin:1.5em 0;}';\n\nconst indexHtml =\n  '<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\" /><title>' +\n  esc(title) +\n  '</title><style>' +\n  css +\n  '</style></head><body>{{ toHTML \"document.md\" }}</body></html>';\n\nconst enc = (buf) => Buffer.from(buf).toString('base64');\n\nreturn [\n  {\n    json: {\n      pipeline: 'ok',\n      ok: true,\n      outputBasename: base,\n      title,\n      _gotenbergBase: baseUrl,\n    },\n    binary: {\n      index_html: {\n        data: enc(Buffer.from(indexHtml, 'utf8')),\n        mimeType: 'text/html',\n        fileName: 'index.html',\n      },\n      document_md: {\n        data: enc(Buffer.from(md, 'utf8')),\n        mimeType: 'text/markdown',\n        fileName: 'document.md',\n      },\n    },\n  },\n];\n"
+      },
+      "id": "mdpdf-prepare-01",
+      "name": "PrepareHtmlMd",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.pipeline }}",
+              "operation": "equal",
+              "value2": "error"
+            }
+          ]
+        },
+        "combineOperation": "all"
+      },
+      "id": "mdpdf-if-01",
+      "name": "RouteError",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        520,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 400,
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "application/json; charset=utf-8"
+              }
+            ]
+          }
+        }
+      },
+      "id": "mdpdf-resp-json-01",
+      "name": "RespondErrorJson",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        780,
+        -140
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json._gotenbergBase + '/forms/chromium/convert/markdown' }}",
+        "authentication": "none",
+        "sendHeaders": true,
+        "specifyHeaders": "keypair",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Gotenberg-Output-Filename",
+              "value": "={{ $json.outputBasename }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "files",
+              "inputDataFieldName": "index_html"
+            },
+            {
+              "parameterType": "formBinaryData",
+              "name": "files",
+              "inputDataFieldName": "document_md"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          }
+        }
+      },
+      "id": "mdpdf-http-01",
+      "name": "GotenbergMarkdownPdf",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        780,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "binary",
+        "responseDataSource": "set",
+        "inputFieldName": "data",
+        "options": {
+          "responseCode": 200,
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "application/pdf"
+              },
+              {
+                "name": "Content-Disposition",
+                "value": "={{ 'attachment; filename=\"' + $('PrepareHtmlMd').first().json.outputBasename + '.pdf\"' }}"
+              }
+            ]
+          }
+        }
+      },
+      "id": "mdpdf-resp-pdf-01",
+      "name": "RespondPdf",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1040,
+        120
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "PrepareHtmlMd",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PrepareHtmlMd": {
+      "main": [
+        [
+          {
+            "node": "RouteError",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "RouteError": {
+      "main": [
+        [
+          {
+            "node": "RespondErrorJson",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "GotenbergMarkdownPdf",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GotenbergMarkdownPdf": {
+      "main": [
+        [
+          {
+            "node": "RespondPdf",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "saveExecutionProgress": true,
+    "saveManualExecutions": true,
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "executionTimeout": 3600,
+    "timezone": "UTC"
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": null,
+  "id": "yzg1nrJt7Wh09x9R"
+}

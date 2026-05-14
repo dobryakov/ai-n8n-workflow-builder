@@ -1,0 +1,43 @@
+---
+description: Работа с n8n через MCP, каталог workflows и порядок выполнения задач
+alwaysApply: true
+---
+
+# n8n, MCP и каталог workflows
+
+## 1. Назначение проекта
+
+Этот репозиторий — для работы из **Cursor IDE** или **Claude Code** с экземпляром **n8n**, подключённым по **MCP** (инструменты и контекст n8n доступны агенту через MCP).
+
+## 2. Подключение MCP к n8n (Cursor)
+
+- В проекте: **Cursor** — [`.cursor/mcp.json`](.cursor/mcp.json); **Claude Code** — [`.mcp.json`](.mcp.json) в корне. Оба запускают [`scripts/run-n8n-mcp.sh`](scripts/run-n8n-mcp.sh) (stdio, подхват `N8N_API_*` из **`.env`**).
+- Переменные: файл **`.env`** в корне (шаблон — [`.env.example`](.env.example)). Обязательно задать **`N8N_API_KEY`**. Получить ключ: **UI** (Settings → n8n API) или **без UI** — скрипт [`scripts/n8n_issue_api_key.py`](scripts/n8n_issue_api_key.py) (вход по email/паролю владельца, опционально первичный `owner/setup` на пустом инстансе). **`N8N_API_URL`** по умолчанию `http://127.0.0.1:15678/api/v1` (как в [`docker-compose.yml`](docker-compose.yml)).
+- Файл **`.env`** не коммитить (см. [`.gitignore`](.gitignore)). После правок перезагрузите MCP / перезапустите Cursor.
+- Доступные инструменты (управление workflow и executions, webhooks): см. [npm `@leonardsellem/n8n-mcp-server`](https://www.npmjs.com/package/@leonardsellem/n8n-mcp-server).
+- **Claude Code / другой клиент:** подключите тот же пакет stdio с теми же переменными окружения (аналог секции `mcpServers`).
+
+## 3. Где хранятся workflow
+
+- Все workflow **хранить и поддерживать** в каталоге **`workflows/`** в корне проекта.
+- Формат пары файлов на workflow: **`<stem>.workflow.json`** + **`<stem>.meta.md`** — полная спецификация в [`workflows/STANDARD.md`](workflows/STANDARD.md).
+- Новые и изменённые файлы коммитить в `workflows/` как единственный источник правды для автоматизаций.
+
+## 4. Порядок при задаче от пользователя
+
+При поступлении задачи:
+
+1. **Сначала** по смыслу задачи найти подходящий существующий workflow в `workflows/` (по `meta.md`: summary, tags, mcp_agent; при необходимости по JSON).
+2. Если подходящий есть — **вызвать его в n8n** через MCP (список/активация/исполнение по схеме инструментов); для **webhook** — вызывать через **`curl`** (см. §5), а не MCP **`run_webhook`**, если не настроены учётные данные webhook в `.env`.
+3. Если подходящего нет — **создать** пару файлов по [`workflows/STANDARD.md`](workflows/STANDARD.md), **загрузить** JSON в n8n, **протестировать**, затем **выполнить** для пользователя.
+
+Не начинать с «ручной» реализации шагов задачи в чате, если задача естественно закрывается workflow в n8n и MCP это позволяет.
+
+## 5. Заметки по API и MCP (кратко)
+
+- **`PUT {N8N_API_URL}/workflows/{id}`** при выкладке JSON из `workflows/*.workflow.json`: в тело **не** передавать **`id`** (идентификатор только в URL) и **`active`** — иначе **400** (`request/body/... is read-only`). Поле **`meta`** может не проходить валидацию (`readOnly` / схема) — при **400** убрать из тела **`meta`**, при необходимости **`pinData`** и **`staticData`**, оставить то, что принимает API для вашей версии n8n (как минимум **`name`**, **`nodes`**, **`connections`**, **`settings`**).
+- **Правка графа (`PUT`) и флаг `active` — разные операции:** в одном теле `PUT` не выставлять `active`; после обновления при необходимости снова включить workflow через **`POST …/activate`**. Это же связывается с ограничениями ниже: **`PATCH`** с `active` может дать **405**, MCP **`activate_workflow`** — **415** (обход — REST `POST …/activate` с JSON и **`X-N8N-API-KEY`**).
+- Инструмент MCP **`activate_workflow`** может дать **415** (неверный `Content-Type` у клиента) — тогда **`POST`** `{N8N_API_URL}/workflows/{id}/activate` с **`Content-Type: application/json`**, заголовок **`X-N8N-API-KEY`**, тело `{}`.
+- **`PATCH …/workflows/{id}`** с `{"active":true}` может вернуть **405** — включение/выключение через **`POST …/activate`** и **`POST …/deactivate`** (публичный API n8n).
+- После **`create_workflow`** workflow может остаться **неактивным** — проверять `active` и при необходимости активировать отдельно.
+- **Webhook:** проверку и вызов production/test URL выполнять через **`curl`** (метод, заголовки и тело — как в `meta.md` / `mcp_agent`). Инструмент MCP **`run_webhook`** в этом проекте **не использовать по умолчанию** (пакет требует **`N8N_WEBHOOK_USERNAME`** / **`N8N_WEBHOOK_PASSWORD`** в `.env`; без них вызов падает). Если позже включите Basic Auth на webhook в n8n и зададите эти переменные — `run_webhook` допустим.

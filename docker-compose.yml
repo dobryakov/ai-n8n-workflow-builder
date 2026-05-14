@@ -1,0 +1,35 @@
+# Локальный n8n для этого репозитория. Не трогает другие инстансы на хосте:
+# - фиксированное имя проекта Compose → свои контейнеры/сеть/префиксы;
+# - отдельный named volume (не общий ~/.n8n на хосте);
+# - порт только на loopback и не 5678 — см. ports ниже.
+name: claude-mcp-n8n
+
+services:
+  n8n:
+    image: docker.io/n8nio/n8n:latest
+    container_name: claude-mcp-n8n-app
+    restart: unless-stopped
+    ports:
+      # Если 15678 занят — поменяйте только левую часть (хост), внутри контейнера остаётся 5678.
+      - "127.0.0.1:15678:5678"
+    environment:
+      N8N_HOST: "0.0.0.0"
+      N8N_PORT: "5678"
+      GENERIC_TIMEZONE: "UTC"
+      # Для доступа по http://127.0.0.1:15678 без HTTPS (достаточно для локальной разработки).
+      N8N_SECURE_COOKIE: "false"
+    depends_on:
+      - gotenberg
+    volumes:
+      - n8n_data:/home/node/.n8n
+
+  gotenberg:
+    image: docker.io/gotenberg/gotenberg:8
+    container_name: claude-mcp-n8n-gotenberg
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:13000:3000"
+
+volumes:
+  n8n_data:
+    name: claude-mcp-n8n_n8n_data

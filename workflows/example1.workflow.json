@@ -1,0 +1,79 @@
+{
+  "id": "TeeK08vmyNbKmoyB",
+  "name": "Example1",
+  "active": true,
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "example1",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "a1e2x3am-webhook",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 0],
+      "webhookId": "f8c3b2a1-0d9e-4f7c-8b6a-5c4d3e2f1a0b"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const inputData = $input.first().json;\nconst raw = inputData.body?.input ?? inputData.query?.input ?? inputData.input;\nconst str = raw === undefined || raw === null ? '' : String(raw);\nif (str === '') {\n  return [{ json: { message: 'expected non-empty input', received: str } }];\n}\nreturn [{ json: { message: str + ' passed', received: str } }];"
+      },
+      "id": "a1e2x3am-code",
+      "name": "CheckInput",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [260, 0]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {}
+      },
+      "id": "a1e2x3am-respond",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [520, 0]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "CheckInput",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CheckInput": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "saveExecutionProgress": true,
+    "saveManualExecutions": true,
+    "saveDataErrorExecution": "all",
+    "saveDataSuccessExecution": "all",
+    "executionTimeout": 3600,
+    "timezone": "UTC"
+  },
+  "staticData": null,
+  "pinData": null,
+  "meta": null
+}
